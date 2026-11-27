@@ -1,0 +1,111 @@
+{
+  "scale": {
+    "inchesToYards": 25,
+    "inchesToMetres": 22.86
+  },
+  "nations": {
+    "FR": { "name": "France", "colour": "#2b4c8c", "pattern": "solid" },
+    "GB": { "name": "Britain", "colour": "#9c2b2b", "pattern": "hatch" },
+    "PR": { "name": "Prussia", "colour": "#3a3f44", "pattern": "dots" },
+    "AU": { "name": "Austria", "colour": "#e8e2d2", "pattern": "cross" },
+    "RU": { "name": "Russia", "colour": "#3c6b3f", "pattern": "stripes" }
+  },
+  "formations": {
+    "infantry": {
+      "line": { "widthIn": 7.5, "depthIn": 1.0, "moveIn": 6, "arcDegrees": 120, "dashed": false },
+      "column": { "widthIn": 2.5, "depthIn": 3.5, "moveIn": 8, "arcDegrees": 60, "dashed": false },
+      "square": { "widthIn": 3.5, "depthIn": 3.5, "moveIn": 3, "arcDegrees": 360, "dashed": false },
+      "skirmish": { "widthIn": 7.5, "depthIn": 0.75, "moveIn": 8, "arcDegrees": 180, "dashed": true },
+      "march": { "widthIn": 1.5, "depthIn": 7.5, "moveIn": 8, "moveRoadIn": 12, "arcDegrees": 0, "dashed": false }
+    },
+    "cavalry": {
+      "line": { "widthIn": 8.0, "depthIn": 1.2, "moveIn": 9, "arcDegrees": 120, "dashed": false },
+      "column": { "widthIn": 2.5, "depthIn": 4.0, "moveIn": 12, "arcDegrees": 60, "dashed": false }
+    },
+    "artillery": {
+      "unlimbered": { "widthIn": 2.0, "depthIn": 1.2, "moveIn": 0, "arcDegrees": 60, "dashed": false },
+      "limbered": { "widthIn": 1.2, "depthIn": 3.0, "moveIn": 8, "arcDegrees": 0, "dashed": false }
+    },
+    "leader": {
+      "default": { "widthIn": 0.6, "depthIn": 0.6, "moveIn": 10, "arcDegrees": 360, "dashed": false, "commandRadiusIn": 12 }
+    }
+  },
+  "commandRadius": {
+    "brigade": 12,
+    "division": 24
+  },
+  "weapons": {
+    "musket": {
+      "label": "Smoothbore musket",
+      "bands": [
+        { "name": "Close", "minIn": 0, "maxIn": 4 },
+        { "name": "Effective", "minIn": 4, "maxIn": 8 }
+      ],
+      "diceMode": "perMen100",
+      "casualtyPerHit": 10
+    },
+    "rifle": {
+      "label": "Rifle / light infantry carbine",
+      "bands": [
+        { "name": "Close", "minIn": 0, "maxIn": 5 },
+        { "name": "Effective", "minIn": 5, "maxIn": 12 }
+      ],
+      "diceMode": "perMen100",
+      "casualtyPerHit": 8
+    },
+    "carbine": {
+      "label": "Cavalry carbine",
+      "bands": [{ "name": "Close", "minIn": 0, "maxIn": 3 }],
+      "diceMode": "perMen100",
+      "casualtyPerHit": 6
+    },
+    "footGun6": {
+      "label": "Foot 6-pdr roundshot",
+      "bands": [
+        { "name": "Close", "minIn": 0, "maxIn": 12 },
+        { "name": "Effective", "minIn": 12, "maxIn": 24 },
+        { "name": "Long", "minIn": 24, "maxIn": 30 }
+      ],
+      "diceMode": "perGun",
+      "casualtyPerHit": 15
+    },
+    "footGun12": {
+      "label": "Heavy 12-pdr roundshot",
+      "bands": [
+        { "name": "Close", "minIn": 0, "maxIn": 14 },
+        { "name": "Effective", "minIn": 14, "maxIn": 28 },
+        { "name": "Long", "minIn": 28, "maxIn": 36 }
+      ],
+      "diceMode": "perGun",
+      "casualtyPerHit": 15
+    },
+    "canister": {
+      "label": "Canister",
+      "bands": [{ "name": "Close", "minIn": 0, "maxIn": 6 }],
+      "diceMode": "perGunX2",
+      "casualtyPerHit": 20
+    },
+    "howitzer": {
+      "label": "Howitzer shell",
+      "bands": [
+        { "name": "Close", "minIn": 0, "maxIn": 10 },
+        { "name": "Effective", "minIn": 10, "maxIn": 20 },
+        { "name": "Long", "minIn": 20, "maxIn": 24 }
+      ],
+      "diceMode": "perGun",
+      "casualtyPerHit": 10,
+      "ignoresLightCover": true
+    }
+  },
+  "hitNumbers": { "Close": 4, "Effective": 5, "Long": 6 },
+  "los": {
+    "shooterEyeM": 2.5,
+    "artilleryEyeM": 2.0,
+    "targetTopM": 2.0,
+    "cavalryTargetTopM": 2.5,
+    "woodsHeightM": 12,
+    "buildingHeightM": 8,
+    "woodsPenetrationIn": 2,
+    "sampleStepIn": 0.25
+  }
+}

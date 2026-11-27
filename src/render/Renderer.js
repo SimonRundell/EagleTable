@@ -1,10 +1,13 @@
 /**
  * The battlefield's imperative canvas renderer. Owns the camera, the
- * cached terrain bitmap, the live grid overlay and the minimap. Pan and
- * zoom are handled here directly, since they are high-frequency pointer
- * events that should never flow through React state. Anything a human
- * reads in a panel (which toggles are on, which unit is selected) stays
- * in React; this class just applies it when told.
+ * cached terrain bitmap, the units on the table, the active tool
+ * (select, measure, line of sight) and the live grid/range-ring/overlay
+ * drawing. Pan and zoom are handled here directly, since they are
+ * high-frequency pointer events that should never flow through React
+ * state. Anything a human reads in a panel (which toggles are on, which
+ * unit is selected) stays in React, notified through the
+ * `onSelectionChange` callback; this class just applies what it's told
+ * and reports back what was clicked.
  *
  * Redraws happen synchronously whenever something changes (DESIGN.md
  * section 11.2's "dirty flag" idea, without deferring the repaint to the
@@ -15,12 +18,19 @@
  * changes, so repeated synchronous redraws stay cheap.
  */
 import { buildHeightRaster, extractContours, normalizeMapFeatures } from '../engine/terrain.js'
+import { hasLineOfSight } from '../engine/los.js'
+import { getUnitFootprint } from '../engine/units.js'
 import { Camera } from './camera.js'
 import { renderTerrainLayer } from './terrainLayer.js'
 import { palette } from './symbols.js'
+import { renderUnitLayer } from './unitLayer.js'
+import { renderRangeRings, renderMeasurements, renderLosLine, renderVisibilityShading } from './overlayLayer.js'
+import { buildSpatialIndex, hitTestUnits, findNearestUnit } from './hitTest.js'
 
 const MINIMAP_MAX_WIDTH = 160
 const MINIMAP_MARGIN = 10
+const CLICK_THRESHOLD_PX = 4
+const VISIBILITY_GRID_STEP_IN = 1
 
 export class Renderer {
   /** @param {HTMLCanvasElement} canvas */
@@ -39,6 +49,20 @@ export class Renderer {
     this.terrainCache = null
     this.minimapCanvas = null
     this.miniCamera = null
+
+    this.units = []
+    this.spatialIndex = null
+    this.selectedUnitId = null
+    this.onSelectionChange = null
+    this.tool = 'select'
+    this.showRangeRings = false
+    this.showVisibilityShading = false
+    this.visibilityGrid = null
+    this.measurements = []
+    this.pendingMeasurement = null
+    this.losFromUnitId = null
+    this.hoveredUnitId = null
+    this.activeDrag = null
 
     this._onPointerDown = this.handlePointerDown.bind(this)
     this._onPointerMove = this.handlePointerMove.bind(this)
@@ -68,40 +92,104 @@ export class Renderer {
     this.spaceHeld = held
   }
 
+  /** Screen-space pointer position relative to the canvas, in CSS pixels. */
+  localPoint(e) {
+    const rect = this.canvas.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+
   handlePointerDown(e) {
     const isPanTrigger = e.button === 1 || (e.button === 0 && this.spaceHeld)
-    if (!isPanTrigger) return
-    this.panning = true
-    this.lastPointer = { x: e.clientX, y: e.clientY }
+    if (isPanTrigger) {
+      this.panning = true
+      this.lastPointer = { x: e.clientX, y: e.clientY }
+      this.canvas.setPointerCapture(e.pointerId)
+      e.preventDefault()
+      return
+    }
+    if (e.button !== 0 || !this.camera) return
+
+    const local = this.localPoint(e)
+    const world = this.camera.screenToWorld(local.x, local.y)
+    this.activeDrag = { pointerId: e.pointerId, downScreen: { x: e.clientX, y: e.clientY } }
+
+    if (this.tool === 'measure') {
+      const snapped = e.altKey ? null : findNearestUnit(world, this.units)
+      const start = snapped ? { x: snapped.x, y: snapped.y } : world
+      this.pendingMeasurement = { start, end: world, fromUnitId: snapped?.id ?? null, pinned: false }
+      this.markDirty()
+    }
     this.canvas.setPointerCapture(e.pointerId)
-    e.preventDefault()
   }
 
   handlePointerMove(e) {
-    if (!this.panning || !this.camera) return
-    const dx = e.clientX - this.lastPointer.x
-    const dy = e.clientY - this.lastPointer.y
-    this.lastPointer = { x: e.clientX, y: e.clientY }
-    this.camera.pan(dx, dy)
-    this.markDirty()
+    if (this.panning) {
+      const dx = e.clientX - this.lastPointer.x
+      const dy = e.clientY - this.lastPointer.y
+      this.lastPointer = { x: e.clientX, y: e.clientY }
+      this.camera.pan(dx, dy)
+      this.markDirty()
+      return
+    }
+    if (!this.camera) return
+    const local = this.localPoint(e)
+    const world = this.camera.screenToWorld(local.x, local.y)
+
+    if (this.tool === 'measure' && this.pendingMeasurement) {
+      this.pendingMeasurement.end = world
+      this.markDirty()
+    }
+    if (this.tool === 'los') {
+      const hit = hitTestUnits(world, this.units, getUnitFootprint, this.spatialIndex)
+      const nextHoveredId = hit?.id ?? null
+      if (nextHoveredId !== this.hoveredUnitId) {
+        this.hoveredUnitId = nextHoveredId
+        this.markDirty()
+      }
+    }
   }
 
   handlePointerUp(e) {
-    if (!this.panning) return
-    this.panning = false
-    if (this.canvas.hasPointerCapture?.(e.pointerId)) {
-      this.canvas.releasePointerCapture(e.pointerId)
+    if (this.panning) {
+      this.panning = false
+      if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId)
+      return
     }
+    if (!this.activeDrag || this.activeDrag.pointerId !== e.pointerId) return
+
+    const moved = Math.hypot(e.clientX - this.activeDrag.downScreen.x, e.clientY - this.activeDrag.downScreen.y)
+    const isClick = moved < CLICK_THRESHOLD_PX
+    const local = this.localPoint(e)
+    const world = this.camera.screenToWorld(local.x, local.y)
+
+    if (this.tool === 'measure') {
+      if (this.pendingMeasurement) {
+        this.pendingMeasurement.end = world
+        this.pendingMeasurement.pinned = true
+        this.measurements.push(this.pendingMeasurement)
+        this.pendingMeasurement = null
+      }
+    } else if (this.tool === 'los') {
+      if (isClick) {
+        const hit = hitTestUnits(world, this.units, getUnitFootprint, this.spatialIndex)
+        this.losFromUnitId = hit?.id ?? null
+      }
+    } else if (isClick) {
+      const hit = hitTestUnits(world, this.units, getUnitFootprint, this.spatialIndex)
+      this.setSelectedUnit(hit?.id ?? null)
+    }
+
+    this.activeDrag = null
+    if (this.canvas.hasPointerCapture?.(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId)
+    this.markDirty()
   }
 
   handleWheel(e) {
     if (!this.camera) return
     e.preventDefault()
-    const rect = this.canvas.getBoundingClientRect()
-    const sx = e.clientX - rect.left
-    const sy = e.clientY - rect.top
+    const local = this.localPoint(e)
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
-    this.camera.zoomAt(sx, sy, factor)
+    this.camera.zoomAt(local.x, local.y, factor)
     this.markDirty()
   }
 
@@ -110,7 +198,7 @@ export class Renderer {
    * resets the camera to frame the whole table, and rebuilds the
    * minimap. Call once per scenario (or when the scenario changes).
    *
-   * @param {object} map - A scenario's `map` object.
+   * @param {object} rawMap - A scenario's `map` object.
    */
   loadScenario(rawMap) {
     const map = normalizeMapFeatures(rawMap)
@@ -122,6 +210,7 @@ export class Renderer {
     this.camera.fitToTable()
     this.buildMinimapCache()
     this.terrainCache = null
+    this.visibilityGrid = null
     this.markDirty()
   }
 
@@ -140,6 +229,94 @@ export class Renderer {
     this.markDirty()
   }
 
+  /**
+   * Replaces the units on the table and rebuilds the selection spatial
+   * index. Mutating a unit returned from `getSelectedUnit()` and calling
+   * this again (or `markDirty()`) is how formation changes get applied.
+   *
+   * @param {object[]} units - Unit instances (DESIGN.md section 7.1).
+   */
+  setUnits(units) {
+    this.units = units
+    this.spatialIndex = buildSpatialIndex(units, getUnitFootprint)
+    this.visibilityGrid = null
+    this.markDirty()
+  }
+
+  /** @param {(summary: object | null) => void} callback */
+  setSelectionListener(callback) {
+    this.onSelectionChange = callback
+  }
+
+  /** @param {string | null} unitId */
+  setSelectedUnit(unitId) {
+    this.selectedUnitId = unitId
+    this.visibilityGrid = null
+    this.onSelectionChange?.(this.getSelectedUnitSummary())
+    this.markDirty()
+  }
+
+  /** Selects the next (or previous) unit in table order, for the Tab key. */
+  cycleSelection(direction) {
+    if (this.units.length === 0) return
+    const ids = this.units.map((u) => u.id)
+    const currentIndex = ids.indexOf(this.selectedUnitId)
+    const nextIndex = (currentIndex + direction + ids.length) % ids.length
+    this.setSelectedUnit(ids[nextIndex])
+  }
+
+  /** @returns {object | null} A plain summary of the selected unit, for React. */
+  getSelectedUnitSummary() {
+    const unit = this.units.find((u) => u.id === this.selectedUnitId)
+    if (!unit) return null
+    return {
+      id: unit.id,
+      name: unit.name,
+      nation: unit.nation,
+      type: unit.type,
+      men: unit.men,
+      maxMen: unit.maxMen,
+      formation: unit.formation,
+      availableFormations: unit.availableFormations,
+    }
+  }
+
+  /**
+   * Changes a unit's formation. Phase 2 is the renderer and tools only:
+   * this is an instant visual change with no movement cost or turn
+   * sequence attached (that arrives with the engine in Phase 3).
+   *
+   * @param {string} unitId
+   * @param {string} formation
+   */
+  setUnitFormation(unitId, formation) {
+    const unit = this.units.find((u) => u.id === unitId)
+    if (!unit) return
+    unit.formation = formation
+    if (unit.type === 'artillery') unit.status.limbered = formation === 'limbered'
+    this.spatialIndex = buildSpatialIndex(this.units, getUnitFootprint)
+    this.visibilityGrid = null
+    this.onSelectionChange?.(this.getSelectedUnitSummary())
+    this.markDirty()
+  }
+
+  /** @param {'select' | 'measure' | 'los'} tool */
+  setTool(tool) {
+    this.tool = tool
+    this.pendingMeasurement = null
+    this.hoveredUnitId = null
+    this.markDirty()
+  }
+
+  /** Clears pinned measurements and the line-of-sight tool's "from" unit. */
+  clearToolState() {
+    this.measurements = []
+    this.pendingMeasurement = null
+    this.losFromUnitId = null
+    this.hoveredUnitId = null
+    this.markDirty()
+  }
+
   /** @param {boolean} visible */
   setGrid(visible) {
     if (this.showGrid === visible) return
@@ -153,6 +330,50 @@ export class Renderer {
     this.showContours = visible
     this.terrainCache = null
     this.markDirty()
+  }
+
+  /** @param {boolean} visible */
+  setShowRangeRings(visible) {
+    this.showRangeRings = visible
+    this.markDirty()
+  }
+
+  /** @param {boolean} visible */
+  setShowVisibilityShading(visible) {
+    this.showVisibilityShading = visible
+    if (visible) this.ensureVisibilityGrid()
+    this.markDirty()
+  }
+
+  /**
+   * Computes (and caches) which points on the table the selected unit
+   * can see, for the "shade the area a selected unit can see" toggle
+   * (DESIGN.md section 9.3). Recomputed only when the selection, a
+   * unit's position/formation, or the scenario changes.
+   */
+  ensureVisibilityGrid() {
+    const unit = this.units.find((u) => u.id === this.selectedUnitId)
+    if (!unit || !this.raster) {
+      this.visibilityGrid = null
+      return
+    }
+    if (this.visibilityGrid?.forUnitId === unit.id) return
+
+    const stepIn = VISIBILITY_GRID_STEP_IN
+    const cols = Math.ceil(this.map.widthIn / stepIn) + 1
+    const rows = Math.ceil(this.map.heightIn / stepIn) + 1
+    const visible = new Uint8Array(cols * rows)
+    const fromPoint = { x: unit.x, y: unit.y }
+    const fromIsArtillery = unit.type === 'artillery'
+
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        const toPoint = { x: col * stepIn, y: row * stepIn }
+        const result = hasLineOfSight({ raster: this.raster, map: this.map, fromPoint, toPoint, fromIsArtillery })
+        visible[row * cols + col] = result.visible ? 1 : 0
+      }
+    }
+    this.visibilityGrid = { visible, cols, rows, stepIn, forUnitId: unit.id }
   }
 
   /** Frames the whole table, as if freshly loaded. */
@@ -179,9 +400,40 @@ export class Renderer {
     const offsetX = (this.terrainCache.centreX - this.camera.centreX) * this.camera.scale
     const offsetY = (this.terrainCache.centreY - this.camera.centreY) * this.camera.scale
 
-    this.ctx.clearRect(0, 0, this.camera.viewportWidth, this.camera.viewportHeight)
-    this.ctx.drawImage(this.terrainCache.canvas, offsetX, offsetY)
+    const ctx = this.ctx
+    ctx.clearRect(0, 0, this.camera.viewportWidth, this.camera.viewportHeight)
+    ctx.drawImage(this.terrainCache.canvas, offsetX, offsetY)
     if (this.showGrid) this.drawGrid()
+
+    if (this.showVisibilityShading && this.visibilityGrid) {
+      renderVisibilityShading(ctx, this.visibilityGrid, this.camera)
+    }
+    const selectedUnit = this.units.find((u) => u.id === this.selectedUnitId)
+    if (this.showRangeRings && selectedUnit) renderRangeRings(ctx, selectedUnit, this.camera)
+
+    renderUnitLayer(ctx, this.units, this.camera, this.selectedUnitId)
+
+    const measurementsToDraw = this.pendingMeasurement
+      ? [...this.measurements, this.pendingMeasurement]
+      : this.measurements
+    if (measurementsToDraw.length) renderMeasurements(ctx, measurementsToDraw, this.units, this.camera)
+
+    if (this.tool === 'los' && this.losFromUnitId && this.hoveredUnitId && this.hoveredUnitId !== this.losFromUnitId) {
+      const fromUnit = this.units.find((u) => u.id === this.losFromUnitId)
+      const toUnit = this.units.find((u) => u.id === this.hoveredUnitId)
+      if (fromUnit && toUnit) {
+        const result = hasLineOfSight({
+          raster: this.raster,
+          map: this.map,
+          fromPoint: { x: fromUnit.x, y: fromUnit.y },
+          toPoint: { x: toUnit.x, y: toUnit.y },
+          fromIsArtillery: fromUnit.type === 'artillery',
+          toIsCavalry: toUnit.type === 'cavalry',
+        })
+        renderLosLine(ctx, { x: fromUnit.x, y: fromUnit.y }, { x: toUnit.x, y: toUnit.y }, result, this.camera)
+      }
+    }
+
     this.drawMinimap()
   }
 

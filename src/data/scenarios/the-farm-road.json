@@ -47,7 +47,141 @@
       }
     ]
   },
-  "forces": [],
+  "forces": [
+    {
+      "id": "fr-line-1",
+      "templateCode": "FR_LINE_INF",
+      "name": "1/45e Ligne",
+      "side": "A",
+      "x": 8,
+      "y": 14,
+      "facing": 0,
+      "formation": "column",
+      "parentId": "fr-leader-1"
+    },
+    {
+      "id": "fr-line-2",
+      "templateCode": "FR_LINE_INF",
+      "name": "2/45e Ligne",
+      "side": "A",
+      "x": 8,
+      "y": 26,
+      "facing": 0,
+      "formation": "column",
+      "parentId": "fr-leader-1"
+    },
+    {
+      "id": "fr-light-1",
+      "templateCode": "FR_LIGHT_INF",
+      "name": "3e Leger",
+      "side": "A",
+      "x": 10,
+      "y": 8,
+      "facing": 0,
+      "formation": "skirmish",
+      "parentId": "fr-leader-1"
+    },
+    {
+      "id": "fr-cav-1",
+      "templateCode": "FR_LIGHT_CAV",
+      "name": "1er Hussards",
+      "side": "A",
+      "x": 6,
+      "y": 31,
+      "facing": 0,
+      "formation": "column",
+      "parentId": "fr-leader-1"
+    },
+    {
+      "id": "fr-arty-1",
+      "templateCode": "FR_FOOT_ARTY",
+      "name": "Batterie a pied",
+      "side": "A",
+      "x": 6,
+      "y": 20,
+      "facing": 0,
+      "formation": "limbered",
+      "parentId": "fr-leader-1"
+    },
+    {
+      "id": "fr-leader-1",
+      "templateCode": "FR_LEADER",
+      "name": "General Rochet",
+      "side": "A",
+      "x": 8,
+      "y": 20,
+      "facing": 0,
+      "formation": "default",
+      "parentId": null
+    },
+
+    {
+      "id": "gb-line-1",
+      "templateCode": "GB_LINE_INF",
+      "name": "1st Foot",
+      "side": "B",
+      "x": 32,
+      "y": 12,
+      "facing": 3.14159,
+      "formation": "line",
+      "parentId": "gb-leader-1"
+    },
+    {
+      "id": "gb-line-2",
+      "templateCode": "GB_LINE_INF",
+      "name": "2nd Foot",
+      "side": "B",
+      "x": 32,
+      "y": 28,
+      "facing": 3.14159,
+      "formation": "line",
+      "parentId": "gb-leader-1"
+    },
+    {
+      "id": "gb-light-1",
+      "templateCode": "GB_LIGHT_INF",
+      "name": "Light Company Detachment",
+      "side": "B",
+      "x": 23.75,
+      "y": 23.25,
+      "facing": 3.14159,
+      "formation": "skirmish",
+      "parentId": "gb-leader-1"
+    },
+    {
+      "id": "gb-cav-1",
+      "templateCode": "GB_LIGHT_CAV",
+      "name": "Light Dragoons",
+      "side": "B",
+      "x": 38,
+      "y": 30,
+      "facing": 3.14159,
+      "formation": "line",
+      "parentId": "gb-leader-1"
+    },
+    {
+      "id": "gb-arty-1",
+      "templateCode": "GB_FOOT_ARTY",
+      "name": "Royal Artillery",
+      "side": "B",
+      "x": 29,
+      "y": 16,
+      "facing": 3.14159,
+      "formation": "unlimbered",
+      "parentId": "gb-leader-1"
+    },
+    {
+      "id": "gb-leader-1",
+      "templateCode": "GB_LEADER",
+      "name": "General Ashworth",
+      "side": "B",
+      "x": 32,
+      "y": 20,
+      "facing": 3.14159,
+      "formation": "default",
+      "parentId": null
+    }
+  ],
   "objectives": [
     { "id": "obj-farm", "name": "Rougemont Farm", "x": 23.75, "y": 23.25, "points": 3 },
     { "id": "obj-ridge", "name": "The Ridge", "x": 27, "y": 20, "points": 3 }

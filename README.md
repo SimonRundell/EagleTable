@@ -6,10 +6,32 @@ conventions. This README is updated at the end of every build phase.
 
 ## Status
 
-**Phase 1: Geometry, terrain, renderer — done.** Still nothing to play,
-but the battlefield now shows a real map: visit `/game` to see "The Farm
-Road" render with contour lines, a wood, a farm and a road, pan and zoom
-with the mouse, and a grid and contour toggle in the toolbar above it.
+**Phase 2: Units, formations, tools — done.** "The Farm Road" now has
+both armies deployed: visit `/game`, click a unit to select it, change
+its formation from the side panel, drag a line with the Measure tool, or
+use the Line of sight tool to check whether a wood or the ridge blocks a
+shot. Still no turn sequence, dice or AI — that starts in Phase 3.
+
+<details>
+<summary>Phase 1: Geometry, terrain, renderer — done</summary>
+
+- `src/engine/geometry.js` — oriented rectangle footprints, point-in-polygon,
+  point-to-polygon distance, the separating axis theorem for footprint
+  overlap, and Chaikin smoothing.
+- `src/engine/terrain.js` — rasterises a scenario's hills into a height
+  field and extracts contour lines from it by marching squares.
+  `normalizeMapFeatures` also converts a scenario's `[x, y]` tuple
+  polygons (the JSON authoring format DESIGN.md section 6.1 specifies)
+  into the `{x, y}` points the rest of the engine and renderer use.
+- `src/engine/rng.js` — a small seeded PRNG (mulberry32), used to jitter
+  tree crowns and brush marks consistently between redraws; it also
+  drives dice rolls from Phase 3 onward.
+- `src/render/` — `camera.js`, `symbols.js`, `terrainLayer.js` and
+  `Renderer.js`, the imperative canvas class a React ref holds.
+- `src/data/scenarios/the-farm-road.json` — the tutorial scenario's map
+  (DESIGN.md section 15): a low ridge, a wood, Rougemont Farm and the
+  road past it.
+</details>
 
 <details>
 <summary>Phase 0: Scaffold — done</summary>
@@ -18,31 +40,51 @@ The React shell boots, routing is wired, the Axios client exists, and the
 config files needed for local development and deployment are in place.
 </details>
 
-### What Phase 1 added
+### What Phase 2 added
 
-- `src/engine/geometry.js` — oriented rectangle footprints, point-in-polygon,
-  point-to-polygon distance, the separating axis theorem for footprint
-  overlap, and Chaikin smoothing. No units yet, but fire and movement
-  (Phase 3) will reuse all of this.
-- `src/engine/terrain.js` — rasterises a scenario's hills into a height
-  field and extracts contour lines from it by marching squares.
-  `normalizeMapFeatures` also converts a scenario's `[x, y]` tuple
-  polygons (the JSON authoring format DESIGN.md section 6.1 specifies)
-  into the `{x, y}` points the rest of the engine and renderer use.
-- `src/engine/rng.js` — a small seeded PRNG (mulberry32), used so far to
-  jitter tree crowns and brush marks consistently between redraws; it
-  will also drive dice rolls from Phase 3 onward.
-- `src/render/` — `camera.js` (pan/zoom/world-screen conversion),
-  `symbols.js` (procedural drawing for every terrain type), `terrainLayer.js`
-  (the cached ground/hills/contours/features bitmap) and `Renderer.js`,
-  the imperative canvas class a React ref holds.
-- `src/components/Battlefield.jsx` — hosts the canvas and a small HUD
-  toolbar (grid, contours, fit-to-table), wired to keyboard shortcuts `G`
-  and `C`.
-- `src/data/scenarios/the-farm-road.json` — the tutorial scenario's map
-  (DESIGN.md section 15): a low ridge, a wood, Rougemont Farm and the
-  road past it. `forces` is still empty; units arrive with the ORBAT
-  library in Phase 2.
+- `src/data/rules.json` — weapon range bands, formation footprint/move
+  tables, nation colours and patterns, and line-of-sight heights, all in
+  one tunable data file per DESIGN.md's own instruction.
+- `src/data/orbat.json` — 35 combat templates (line, light, guard
+  infantry; light and heavy cavalry; foot and horse artillery; seven per
+  nation) plus one leader template per nation, per DESIGN.md section 7.4.
+  Three documented flavour differences: British line gets a first-volley
+  bonus (implemented when fire lands in Phase 3), Prussian line is rated
+  `raw` to represent Landwehr drafts, Russian guard infantry moves one
+  inch slower in every formation.
+- `src/engine/rules.js`, `orbat.js`, `units.js` — typed accessors over
+  the data files, footprint/front-centre/fire-arc helpers for a unit
+  instance, and `instantiateUnit(s)` turning a scenario's bare
+  `{templateCode, x, y, ...}` force entries into full unit objects.
+- `src/engine/los.js` — `hasLineOfSight`: samples the line between two
+  points, blocking on woods (allowing the 2in edge penetration DESIGN.md
+  section 6.2 asks for), buildings, and the raised terrain itself;
+  reports `partial` when a crest hides only the target's lower half.
+- `src/render/unitLayer.js` — draws every unit's footprint in its
+  nation's colour plus a secondary pattern (hatch/dots/cross/stripes) so
+  colour is never the only cue, a facing-aware type icon, an upright
+  name-and-strength label, and status badges.
+- `src/render/overlayLayer.js` — range rings and a shaded fire-arc wedge
+  for the selected unit, pinned/in-progress measurements coloured by
+  range band, the line-of-sight tool's result line, and the optional
+  whole-map visibility shading.
+- `src/render/hitTest.js` — a 4in spatial grid for click-to-select, and
+  nearest-unit lookup for the measuring tool's snap-to-centre.
+- `Renderer` gained unit selection (click, or `Tab`/`Shift+Tab` to
+  cycle), three tools (Select, Measure, Line of sight — keys `M`/`L`),
+  and toggles for range rings (`R`) and visibility shading. `Esc` clears
+  pinned measurements and the line-of-sight tool's "from" unit.
+- `Battlefield.jsx` gained the tool/layer toolbar, a selected-unit side
+  panel with formation-change buttons, and a collapsible `Legend.jsx`
+  explaining every icon, badge and nation colour.
+- "The Farm Road" now has both sides deployed (DESIGN.md section 15):
+  three infantry battalions, one cavalry regiment, one battery and a
+  leader per side, including a light infantry company garrisoning
+  Rougemont Farm.
+
+Changing a unit's formation is an instant, free visual change in this
+phase — there's no movement cost or turn sequence yet to attach it to.
+That arrives with the engine in Phase 3.
 
 ### A deliberate departure from DESIGN.md section 11.2
 
@@ -53,10 +95,10 @@ focus — including during this project's own automated preview tooling,
 where the tab reports `document.hidden`. `Renderer.markDirty()` instead
 redraws synchronously. The terrain bitmap is still cached and only
 rebuilt when the camera's scale or the viewport size changes, so this
-stays cheap at the current scale (one table, a handful of features, no
-units yet). Worth revisiting with `requestAnimationFrame` batching if
-profiling in Phase 2 (100+ units) shows synchronous redraws on every
-pointer-move getting expensive.
+stays cheap even with units, range rings and overlays redrawing on every
+pointer move at the current scale (a couple of dozen units). Worth
+revisiting with `requestAnimationFrame` batching if profiling at 100+
+units (DESIGN.md's stated target) shows it getting expensive.
 
 ### Known gaps
 
@@ -65,6 +107,14 @@ pointer-move getting expensive.
   touch).
 - `index.html` still references a `/favicon.png` that doesn't exist yet
   (noted in the Phase 0 report; still the owner's to add).
+- Only one leader per side, always with a brigade's 12in command radius.
+  DESIGN.md section 7.2 also mentions a 24in division-commander radius;
+  not distinguished yet since command rolls themselves are Phase 3.
+- The accessibility-review skill wasn't available to invoke in this
+  session (returned "unknown skill"); checked manually instead against
+  CLAUDE.md's accessibility minimums — 44px touch targets, keyboard
+  operability, and contrast spot-checked at roughly 5.6:1 and 6:1 for the
+  toolbar and unit panel text, both above the 4.5:1 minimum.
 
 ## Stack
 
@@ -134,7 +184,7 @@ and a smoke test at the end of each phase:
 
 - [x] Phase 0: Scaffold
 - [x] Phase 1: Geometry, terrain, renderer
-- [ ] Phase 2: Units, formations, tools
+- [x] Phase 2: Units, formations, tools
 - [ ] Phase 3: Engine rules and turn sequence
 - [ ] Phase 4: Computer opponent
 - [ ] Phase 5: Backend, accounts, PvP
