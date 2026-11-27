@@ -1,0 +1,13 @@
+{
+  "db": {
+    "host": "127.0.0.1",
+    "name": "eagle_table",
+    "user": "root",
+    "pass": "",
+    "charset": "utf8mb4"
+  },
+  "tokenDays": 30,
+  "allowedOrigins": ["https://example.com"],
+  "maxJsonBytes": 65536,
+  "pollSecondsMax": 20
+}
