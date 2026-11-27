@@ -1,0 +1,60 @@
+{
+  "slug": "the-farm-road",
+  "name": "The Farm Road",
+  "summary": "A tutorial scrap over a farm, a wood and a low ridge, sized to play in about thirty minutes.",
+  "briefing": "A French column has pushed up the road toward Rougemont Farm, where a British brigade has formed along the low ridge behind it. Take the farm, hold the ridge, and see what your battalions can do.",
+  "sideNames": ["France", "Britain"],
+  "nations": { "A": "FR", "B": "GB" },
+  "turnLimit": 8,
+  "firstSide": "A",
+  "map": {
+    "widthIn": 48,
+    "heightIn": 36,
+    "contourIntervalM": 5,
+    "baseElevationM": 100,
+    "hills": [
+      { "x": 27, "y": 20, "rx": 14, "ry": 6, "rotation": 0.35, "heightM": 22 }
+    ],
+    "features": [
+      {
+        "type": "woods",
+        "polygon": [
+          [8, 6],
+          [16, 5],
+          [18, 11],
+          [9, 13]
+        ]
+      },
+      {
+        "type": "building",
+        "name": "Rougemont Farm",
+        "polygon": [
+          [22, 22],
+          [25.5, 22],
+          [25.5, 24.5],
+          [22, 24.5]
+        ]
+      },
+      {
+        "type": "road",
+        "widthIn": 1.0,
+        "polyline": [
+          [0, 22],
+          [18, 21],
+          [26, 20.3],
+          [48, 18.5]
+        ]
+      }
+    ]
+  },
+  "forces": [],
+  "objectives": [
+    { "id": "obj-farm", "name": "Rougemont Farm", "x": 23.75, "y": 23.25, "points": 3 },
+    { "id": "obj-ridge", "name": "The Ridge", "x": 27, "y": 20, "points": 3 }
+  ],
+  "victory": {
+    "pointsPerObjectiveHeld": 3,
+    "pointsPerEnemyUnitBroken": 1,
+    "breakPointPercent": 50
+  }
+}

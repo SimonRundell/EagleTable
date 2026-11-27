@@ -161,3 +161,67 @@ textarea {
   color: var(--colour-text-muted);
   margin: 0;
 }
+
+/* Battlefield canvas and its HUD toolbar */
+
+.game-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.battlefield {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.battlefield-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--colour-surface);
+  border-bottom: 1px solid var(--colour-border);
+}
+
+.toolbar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--colour-surface-raised);
+  color: var(--colour-text);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease);
+}
+
+.toolbar-toggle:hover {
+  border-color: var(--colour-primary);
+}
+
+.toolbar-toggle--active {
+  background: var(--colour-primary);
+  border-color: var(--colour-primary);
+  color: var(--colour-surface);
+}
+
+.toolbar-toggle-key {
+  font-family: var(--font-code);
+  font-size: var(--text-sm);
+  opacity: 0.7;
+}
+
+.battlefield-canvas {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}

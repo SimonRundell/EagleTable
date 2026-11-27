@@ -6,9 +6,65 @@ conventions. This README is updated at the end of every build phase.
 
 ## Status
 
-**Phase 0: Scaffold — done.** Nothing playable yet. The React shell boots,
-routing is wired, the Axios client exists, and the config files needed for
-local development and deployment are in place.
+**Phase 1: Geometry, terrain, renderer — done.** Still nothing to play,
+but the battlefield now shows a real map: visit `/game` to see "The Farm
+Road" render with contour lines, a wood, a farm and a road, pan and zoom
+with the mouse, and a grid and contour toggle in the toolbar above it.
+
+<details>
+<summary>Phase 0: Scaffold — done</summary>
+
+The React shell boots, routing is wired, the Axios client exists, and the
+config files needed for local development and deployment are in place.
+</details>
+
+### What Phase 1 added
+
+- `src/engine/geometry.js` — oriented rectangle footprints, point-in-polygon,
+  point-to-polygon distance, the separating axis theorem for footprint
+  overlap, and Chaikin smoothing. No units yet, but fire and movement
+  (Phase 3) will reuse all of this.
+- `src/engine/terrain.js` — rasterises a scenario's hills into a height
+  field and extracts contour lines from it by marching squares.
+  `normalizeMapFeatures` also converts a scenario's `[x, y]` tuple
+  polygons (the JSON authoring format DESIGN.md section 6.1 specifies)
+  into the `{x, y}` points the rest of the engine and renderer use.
+- `src/engine/rng.js` — a small seeded PRNG (mulberry32), used so far to
+  jitter tree crowns and brush marks consistently between redraws; it
+  will also drive dice rolls from Phase 3 onward.
+- `src/render/` — `camera.js` (pan/zoom/world-screen conversion),
+  `symbols.js` (procedural drawing for every terrain type), `terrainLayer.js`
+  (the cached ground/hills/contours/features bitmap) and `Renderer.js`,
+  the imperative canvas class a React ref holds.
+- `src/components/Battlefield.jsx` — hosts the canvas and a small HUD
+  toolbar (grid, contours, fit-to-table), wired to keyboard shortcuts `G`
+  and `C`.
+- `src/data/scenarios/the-farm-road.json` — the tutorial scenario's map
+  (DESIGN.md section 15): a low ridge, a wood, Rougemont Farm and the
+  road past it. `forces` is still empty; units arrive with the ORBAT
+  library in Phase 2.
+
+### A deliberate departure from DESIGN.md section 11.2
+
+Section 11.2 suggests a `requestAnimationFrame` loop gated by a dirty
+flag. In testing, a backgrounded or hidden browser tab suspends `rAF`
+entirely, which would leave the canvas blank until the tab regains
+focus — including during this project's own automated preview tooling,
+where the tab reports `document.hidden`. `Renderer.markDirty()` instead
+redraws synchronously. The terrain bitmap is still cached and only
+rebuilt when the camera's scale or the viewport size changes, so this
+stays cheap at the current scale (one table, a handful of features, no
+units yet). Worth revisiting with `requestAnimationFrame` batching if
+profiling in Phase 2 (100+ units) shows synchronous redraws on every
+pointer-move getting expensive.
+
+### Known gaps
+
+- No touch pinch-to-zoom yet (mouse wheel and middle-mouse/space-drag
+  pan are implemented; DESIGN.md section 11.2 also asks for pinch on
+  touch).
+- `index.html` still references a `/favicon.png` that doesn't exist yet
+  (noted in the Phase 0 report; still the owner's to add).
 
 ## Stack
 
@@ -77,7 +133,7 @@ Built in the order set out in DESIGN.md section 16, with a stop to report
 and a smoke test at the end of each phase:
 
 - [x] Phase 0: Scaffold
-- [ ] Phase 1: Geometry, terrain, renderer
+- [x] Phase 1: Geometry, terrain, renderer
 - [ ] Phase 2: Units, formations, tools
 - [ ] Phase 3: Engine rules and turn sequence
 - [ ] Phase 4: Computer opponent
