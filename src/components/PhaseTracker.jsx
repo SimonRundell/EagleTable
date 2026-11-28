@@ -28,6 +28,7 @@ export default function PhaseTracker({ state, onEndPhase, disabled }) {
 
   return (
     <div className="phase-tracker" role="group" aria-label="Turn and phase">
+      <img src="/favicon.png" alt="Eagle Table logo" className="phase-tracker-logo" />
       <div className="phase-tracker-info">
         <span className="phase-tracker-turn">
           Turn {state.turn} of {state.scenario.turnLimit}

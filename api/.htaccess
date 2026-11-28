@@ -1,0 +1,16 @@
+# Never list directory contents.
+Options -Indexes
+
+# Dotfiles (including a stray .env or .git) are never served.
+<FilesMatch "^\.">
+  Require all denied
+</FilesMatch>
+
+# These are included by endpoints, never requested directly.
+<FilesMatch "^(config|bootstrap|db|auth_helpers|cors)\.php$">
+  Require all denied
+</FilesMatch>
+
+# CLI-only tooling and the raw schema: never served over HTTP.
+RewriteEngine On
+RewriteRule ^(tools|sql)/ - [F,L]

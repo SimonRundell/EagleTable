@@ -16,5 +16,23 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+
+    <!--
+      Shared filter definitions for the parchment torn-edge effect used
+      on card surfaces (src/index.css's `.parchment-edge`/
+      `.parchment-edge--subtle`). Applied via `filter: url(#...)` to a
+      card's ::before, so the warped edge never touches the card's own
+      text. Never rendered itself (display: none).
+    -->
+    <svg style="display: none" aria-hidden="true">
+      <filter id="parchment-edge-strong">
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="5" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="12" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="parchment-edge-subtle">
+        <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="4" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="5" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
   </body>
 </html>

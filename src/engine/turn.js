@@ -589,3 +589,51 @@ export function legalActions(state, side) {
   }
   return actions
 }
+
+/**
+ * @typedef {object} NextPhaseInfo
+ * @property {string} phase
+ * @property {number} turn
+ * @property {string} activeSide
+ * @property {object | null} winner - Set if this transition ends the
+ *   game (section 10.5).
+ */
+
+/**
+ * What `state.phase`/`turn`/`activeSide` (and possibly `victory`) would
+ * become after an `END_PHASE` action, without applying one. Phase order
+ * itself, and which side's turn comes next, are both fully determined by
+ * the state the engine already holds — none of it depends on the dice an
+ * `END_PHASE` might go on to roll while auto-resolving the phase it
+ * enters (section 8's Rally/Command/Melee/Morale), since those dice only
+ * change which units are shaken or how many casualties they've taken,
+ * never the phase/turn/side bookkeeping itself.
+ *
+ * This is what makes PvP's server-seeded action flow (DESIGN.md section
+ * 13.6) work: the submitting client must tell the server what the next
+ * phase/turn/side are *before* the server has issued a seed for this
+ * action, so the server can enforce whose turn it is next — and this
+ * function proves that prediction never needs one.
+ *
+ * @param {object} state - A GameState.
+ * @returns {NextPhaseInfo}
+ */
+export function peekNextPhase(state) {
+  if (state.phase !== 'end') {
+    return {
+      phase: PHASE_ORDER[PHASE_ORDER.indexOf(state.phase) + 1],
+      turn: state.turn,
+      activeSide: state.activeSide,
+      winner: null,
+    }
+  }
+
+  const victory = checkVictory(state)
+  if (victory) {
+    return { phase: 'end', turn: state.turn, activeSide: state.activeSide, winner: victory }
+  }
+
+  const nextSide = state.activeSide === 'A' ? 'B' : 'A'
+  const turn = nextSide === (state.scenario.firstSide ?? 'A') ? state.turn + 1 : state.turn
+  return { phase: PHASE_ORDER[0], turn, activeSide: nextSide, winner: null }
+}

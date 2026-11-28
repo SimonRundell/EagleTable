@@ -4,7 +4,7 @@
  * and, eventually, networking (Phase 5) should only need what's
  * re-exported here.
  */
-export { createGame, applyAction, validateAction, legalActions, PHASE_ORDER } from './turn.js'
+export { createGame, applyAction, validateAction, legalActions, peekNextPhase, PHASE_ORDER } from './turn.js'
 export { diceFor } from './rng.js'
 export { stateHash } from './hash.js'
 export { eligibleShooters } from './fire.js'
