@@ -825,3 +825,107 @@ textarea {
     display: none;
   }
 }
+
+/* Game setup (hot-seat vs computer, side, difficulty) */
+
+.game-setup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--space-6);
+}
+
+.game-setup-card {
+  width: min(560px, 100%);
+  padding: var(--space-8);
+  background: var(--colour-surface-raised);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.game-setup-title {
+  font-size: var(--text-2xl);
+  color: var(--colour-primary);
+  margin: 0 0 var(--space-3);
+}
+
+.game-setup-summary {
+  color: var(--colour-text-muted);
+  margin: 0 0 var(--space-6);
+  max-width: 60ch;
+}
+
+.game-setup-fieldset {
+  border: none;
+  padding: 0;
+  margin: 0 0 var(--space-6);
+}
+
+.game-setup-fieldset legend {
+  font-family: var(--font-display);
+  font-size: var(--text-base);
+  color: var(--colour-text);
+  padding: 0 0 var(--space-2);
+}
+
+.game-setup-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.game-setup-radio,
+.game-setup-checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.game-setup-radio--wide {
+  align-items: flex-start;
+}
+
+.game-setup-radio input,
+.game-setup-checkbox input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.game-setup-checkbox {
+  margin-bottom: var(--space-6);
+}
+
+.game-setup-start {
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-3) var(--space-4);
+  background: var(--colour-primary);
+  color: var(--colour-surface);
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--text-lg);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease);
+}
+
+.game-setup-start:hover {
+  background: var(--colour-primary-hover);
+}
+
+/* AI turn indicator */
+
+.ai-turn-banner {
+  padding: var(--space-1) var(--space-4);
+  background: var(--colour-accent);
+  color: var(--colour-surface);
+  font-size: var(--text-sm);
+  text-align: center;
+}

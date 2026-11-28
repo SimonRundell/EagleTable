@@ -1,15 +1,18 @@
 /**
- * The hot-seat game screen: both players share this one page, taking
- * turns as the engine's `activeSide` alternates (DESIGN.md section 8).
+ * The game screen. Two players share this one page in hot-seat mode, or
+ * one side can be handed to the computer opponent (DESIGN.md section
+ * 12): either way, the engine's `activeSide` alternates and this page
+ * translates whichever side is deciding into `useGame`'s `dispatch`.
  * Owns the small amount of UI-only state the engine doesn't (which unit
- * is selected, which action is armed, which panels are open) and
- * translates it into engine actions via `useGame`'s `dispatch`.
+ * is selected, which action is armed, which panels are open).
  *
  * @returns {JSX.Element}
  */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import theFarmRoad from '../data/scenarios/the-farm-road.json'
 import { useGame } from '../hooks/useGame.js'
+import { planAiStep } from '../ai/marshal.js'
+import GameSetup from '../components/GameSetup.jsx'
 import Battlefield from '../components/Battlefield.jsx'
 import PhaseTracker from '../components/PhaseTracker.jsx'
 import OrbatTree from '../components/OrbatTree.jsx'
@@ -21,15 +24,42 @@ import CombatLog from '../components/CombatLog.jsx'
 import Toast from '../components/Toast.jsx'
 import VictoryScreen from '../components/VictoryScreen.jsx'
 
+const AI_DELAY_MS = [300, 600]
+
 export default function GamePage() {
   const { state, log, dispatch } = useGame(theFarmRoad)
   const rendererRef = useRef(null)
 
+  const [setup, setSetup] = useState(null)
   const [selectedUnitId, setSelectedUnitId] = useState(null)
   const [pendingAction, setPendingAction] = useState(null)
   const [fireTargetId, setFireTargetId] = useState(null)
   const [toastMessage, setToastMessage] = useState(null)
   const [dismissedDiceId, setDismissedDiceId] = useState(null)
+
+  const isAiTurn = setup?.mode === 'pvc' && !state.victory && state.activeSide === setup.aiSide
+
+  // The computer's turn, per DESIGN.md section 12.1: on every state
+  // change while it's the AI's turn, ask the Marshal for the next step
+  // and dispatch it after a short "thinking" delay (skipped for "fast
+  // AI"). Re-running this effect off `state` itself is what chains one
+  // step after another — each dispatch produces a new `state`, which
+  // re-fires the effect for the next step — and the `setTimeout` is also
+  // what DESIGN.md asks for to keep a long AI turn from freezing the UI.
+  useEffect(() => {
+    if (!isAiTurn) return undefined
+    let cancelled = false
+    const delayMs = setup.fastAi ? 20 : AI_DELAY_MS[0] + Math.random() * (AI_DELAY_MS[1] - AI_DELAY_MS[0])
+    const timer = setTimeout(() => {
+      if (cancelled) return
+      const plan = planAiStep(state, setup.aiSide, setup.difficulty)
+      dispatch(plan ? plan.action : { type: 'END_PHASE' })
+    }, delayMs)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [state, setup, isAiTurn, dispatch])
 
   const unitsArray = useMemo(() => Object.values(state.units), [state.units])
   const selectedUnit = selectedUnitId ? state.units[selectedUnitId] : null
@@ -38,6 +68,7 @@ export default function GamePage() {
   // whatever the player had half-armed right here (rather than reacting
   // to the phase change afterward) avoids an extra render.
   const handleEndPhase = () => {
+    if (isAiTurn) return
     setPendingAction(null)
     setFireTargetId(null)
     dispatch({ type: 'END_PHASE' })
@@ -55,7 +86,7 @@ export default function GamePage() {
   }
 
   const handleCanvasClick = (worldPoint, hitUnit) => {
-    if (!pendingAction) return
+    if (isAiTurn || !pendingAction) return
     if (pendingAction.type === 'move') {
       if (hitUnit) return
       reportRejection(dispatch({ type: 'MOVE', unitId: pendingAction.unitId, path: [worldPoint] }))
@@ -76,6 +107,7 @@ export default function GamePage() {
   }
 
   const handleFormationChange = (formation) => {
+    if (isAiTurn) return
     reportRejection(dispatch({ type: 'CHANGE_FORMATION', unitId: selectedUnit.id, formation }))
   }
 
@@ -91,11 +123,16 @@ export default function GamePage() {
   }, [log, dismissedDiceId])
 
   const canChangeFormation =
-    state.phase === 'movement' && selectedUnit?.side === state.activeSide && !selectedUnit?.flags.moved
+    !isAiTurn && state.phase === 'movement' && selectedUnit?.side === state.activeSide && !selectedUnit?.flags.moved
+
+  if (!setup) {
+    return <GameSetup sideNames={theFarmRoad.sideNames} onStart={setSetup} />
+  }
 
   return (
     <div className="game-page">
-      <PhaseTracker state={state} onEndPhase={handleEndPhase} />
+      <PhaseTracker state={state} onEndPhase={handleEndPhase} disabled={isAiTurn} />
+      {isAiTurn && <p className="ai-turn-banner">The computer is thinking...</p>}
       <div className="game-body">
         <OrbatTree
           units={state.units}
@@ -113,16 +150,18 @@ export default function GamePage() {
           {selectedUnit && (
             <UnitCard unit={selectedUnit} canChangeFormation={canChangeFormation} onFormationChange={handleFormationChange} />
           )}
-          <ActionBar
-            phase={state.phase}
-            activeSide={state.activeSide}
-            selectedUnit={selectedUnit}
-            pendingAction={pendingAction}
-            onBeginMove={() => setPendingAction({ type: 'move', unitId: selectedUnit.id })}
-            onBeginCharge={() => setPendingAction({ type: 'charge', unitId: selectedUnit.id })}
-            onBeginFire={() => setPendingAction({ type: 'fire' })}
-            onCancel={() => setPendingAction(null)}
-          />
+          {!isAiTurn && (
+            <ActionBar
+              phase={state.phase}
+              activeSide={state.activeSide}
+              selectedUnit={selectedUnit}
+              pendingAction={pendingAction}
+              onBeginMove={() => setPendingAction({ type: 'move', unitId: selectedUnit.id })}
+              onBeginCharge={() => setPendingAction({ type: 'charge', unitId: selectedUnit.id })}
+              onBeginFire={() => setPendingAction({ type: 'fire' })}
+              onCancel={() => setPendingAction(null)}
+            />
+          )}
           {fireTargetId && (
             <FirePanel state={state} targetId={fireTargetId} onResolve={handleResolveFire} onCancel={() => setFireTargetId(null)} />
           )}

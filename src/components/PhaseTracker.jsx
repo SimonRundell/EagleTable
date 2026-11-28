@@ -6,6 +6,8 @@
  * @param {object} props
  * @param {object} props.state - The current GameState.
  * @param {() => void} props.onEndPhase
+ * @param {boolean} [props.disabled] - True while it's the computer's
+ *   turn, so a human can't advance the phase out from under it.
  * @returns {JSX.Element}
  */
 import { PHASE_ORDER } from '../engine/turn.js'
@@ -21,7 +23,7 @@ const PHASE_LABELS = {
   end: 'End',
 }
 
-export default function PhaseTracker({ state, onEndPhase }) {
+export default function PhaseTracker({ state, onEndPhase, disabled }) {
   const sideName = state.scenario.sideNames?.[state.activeSide === 'A' ? 0 : 1] ?? `Side ${state.activeSide}`
 
   return (
@@ -43,7 +45,7 @@ export default function PhaseTracker({ state, onEndPhase }) {
           </li>
         ))}
       </ol>
-      <button type="button" className="phase-tracker-end-button" onClick={onEndPhase} disabled={!!state.victory}>
+      <button type="button" className="phase-tracker-end-button" onClick={onEndPhase} disabled={!!state.victory || disabled}>
         End Phase
       </button>
     </div>

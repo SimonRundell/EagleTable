@@ -6,11 +6,23 @@ conventions. This README is updated at the end of every build phase.
 
 ## Status
 
-**Phase 3: Engine rules and turn sequence — done.** "The Farm Road" is a
-complete, playable hot-seat game: visit `/game` and play it out turn by
-turn through to a victory screen. Still no computer opponent (Phase 4) or
-accounts/networking (Phase 5) — both sides share this one screen, taking
-turns as DESIGN.md section 8 describes.
+**Phase 4: Computer opponent — done.** Visit `/game` and choose hot-seat
+or against the computer, pick a side and a difficulty (Recruit, Veteran
+or Marshal), and play "The Farm Road" through to a victory screen either
+way. Still no accounts or networking (Phase 5) — a PvC game runs entirely
+in the browser, no server involved, per DESIGN.md's goal 5.
+
+<details>
+<summary>Phase 3: Engine rules and turn sequence — done</summary>
+
+- `src/engine/turn.js`, `movement.js`, `fire.js`, `melee.js`, `morale.js`,
+  `command.js`, `victory.js`, `hash.js` — the full phase machine (Rally,
+  Command, Charge, Movement, Fire, Melee, Morale, End) and every rule
+  from DESIGN.md sections 6, 8, 9 and 10.
+- A full hot-seat UI: `PhaseTracker`, `OrbatTree`, `UnitCard`,
+  `ActionBar`, `FirePanel`, `DicePanel`, `CombatLog`, `Toast` and
+  `VictoryScreen`, wired together by `hooks/useGame.js`.
+</details>
 
 <details>
 <summary>Phase 2: Units, formations, tools — done</summary>
@@ -58,85 +70,81 @@ The React shell boots, routing is wired, the Axios client exists, and the
 config files needed for local development and deployment are in place.
 </details>
 
-### What Phase 3 added
+### What Phase 4 added
 
-The engine (`src/engine/`), all pure functions with no DOM/canvas/React
-dependency, per DESIGN.md section 4:
+`src/ai/`, per DESIGN.md section 12, using only the engine's public
+surface (`legalActions`, `validateAction`, `applyAction`) — the Marshal
+never reaches into state a human player wouldn't also see:
 
-- `turn.js` — `createGame`, `applyAction`, `validateAction`,
-  `legalActions`, and the phase machine: a player turn runs Rally,
-  Command, Charge, Movement, Fire, Melee, Morale, End in order (section
-  8). Rally, Command, Melee and Morale have no choices of their own in
-  this ruleset, so entering one auto-resolves every roll it calls for
-  (each with its own sub-seed, so a whole batch stays deterministic from
-  the one seed `applyAction` was given) and reports every roll as an
-  event. Charge, Movement and Fire are where the active player acts.
-- `movement.js` — terrain movement cost (section 6.2's multipliers,
-  slope, a stream-crossing penalty), sampled every 0.25in along a path,
-  plus destination-footprint overlap and proximity checks.
-- `fire.js` — `eligibleShooters` (range, arc, line of sight, blocked by a
-  formed friendly unit) and `resolveFireGroup`: every modifier in section
-  9.1 (cover, skirmish target, column/square vs artillery, disordered or
-  fast-moved halves dice, flank/rear, first volley, the grand battery
-  bonus), a natural 6 always hitting and a natural 1 always missing.
-- `melee.js`, `morale.js`, `command.js` — melee dice and retreat/pursuit
-  (section 10.3), morale tests and rallying (10.4), and command rolls for
-  units outside their leader's radius (8.1).
-- `victory.js` — objectives scored by whichever side holds them
-  uncontested, a point per broken enemy unit, and an immediate loss if an
-  army's broken units pass its break point (10.5).
-- `hash.js`, and `diceFor`/`rollD6` added to `rng.js` — `stateHash` and
-  the seeded-dice entry point from section 4's engine surface; not
-  exercised yet (no networking until Phase 5) but part of the surface
-  from the start.
+- `evaluators.js` — the scoring heuristics from section 12.2:
+  `objectivePull`/`unclaimedObjectives` (which objectives a side doesn't
+  hold uncontested yet), `terrainScore` (cover and high ground),
+  `cohesionScore` (stay within the leader's command radius), `fireValue`
+  (an expected-casualties estimate for a prospective group fire),
+  `chargeValue` (cavalry vs. formed infantry, flank/rear, a disordered or
+  unarmed target), and `desiredFormation` (square against a cavalry
+  threat, column while advancing, line once close).
+- `marshal.js` — `planAiStep(state, side, difficulty)`: for the active
+  phase, scores every candidate from `legalActions` and returns the best
+  one, or null once nothing clears the bar (telling the caller to
+  `END_PHASE`). Charge, Movement and Fire are where it actually decides
+  something; Rally, Command, Melee and Morale already auto-resolve in
+  this ruleset, so there's nothing for the AI to choose there either.
+  Three difficulties (section 12.3): Recruit adds random scoring error,
+  ignores the flank/rear charge bonus, and only reacts to a cavalry
+  threat already at charge range rather than a move-away; Veteran plays
+  it straight; Marshal also gives a small bonus to a fire target that
+  would trigger the grand battery bonus. **Full minimax lookahead is not
+  implemented** — Marshal's "plans two moves ahead" from section 12.3 is
+  scoped down to the grand-battery coordination touch above; genuine
+  one-ply search over every candidate action's engine-simulated outcome
+  was a bigger undertaking than this phase's budget allowed, and is the
+  main thing a real Phase 4.1 would add.
+- `GameSetup.jsx` — the pre-game choice of hot-seat or against the
+  computer, which side to play, difficulty, and a "fast AI" checkbox that
+  skips section 12.1's 300-600ms "thinking" pause between its actions.
+- `GamePage.jsx` gained an effect that, while it's the computer's turn,
+  asks the Marshal for the next step and dispatches it after that pause
+  — re-running off `state` itself is what chains one step into the next,
+  and the `setTimeout` is what keeps a long AI turn from freezing the UI,
+  per section 12.3's chunking instruction. Human controls (the action
+  bar, formation buttons, End Phase) are disabled while the banner reads
+  "The computer is thinking...".
 
-The hot-seat UI:
+### Two bugs found and fixed this phase
 
-- `hooks/useGame.js` wraps the engine in React state and accumulates
-  every event into a combat log.
-- `PhaseTracker.jsx`, `ActionBar.jsx`, `FirePanel.jsx`, `DicePanel.jsx`,
-  `CombatLog.jsx`, `UnitCard.jsx` (promoted from Phase 2's inline panel,
-  now showing quality, status, weapon ranges and template notes),
-  `OrbatTree.jsx`, `Toast.jsx` and `VictoryScreen.jsx`. `FirePanel` and
-  `VictoryScreen` are native `<dialog>` elements (`showModal()`), for
-  focus trapping and correct modal semantics without hand-rolling them.
-- Declaring a charge or choosing a fire target is "press the button,
-  then click the target on the map" (DESIGN.md section 11.3's Fire
-  flow); `Renderer` reports plain clicks via `onCanvasClick` for the
-  page to interpret against whatever's armed. Movement is simplified to
-  "press Move, click a destination" rather than dragging a multi-waypoint
-  path — a straight line is a legitimate subset of what section 10.1
-  describes, chosen to keep this phase's scope bounded.
-- Formation changes now cost half the unit's movement allowance and must
-  happen before it moves, per section 7.2, rather than Phase 2's free
-  instant change.
+A geometry bug survived from Phase 2: `rectPolygon`'s local corners had
+width and depth on the wrong axes, so a unit facing east had its "front"
+computed facing north instead. Invisible in Phase 2's own testing because
+every placed unit faced along an axis, and a rectangle mirrored through
+its own centre looks identical either way; it surfaced the moment fire
+and charge range started using `getUnitFrontCentre` for real. Fixed in
+`geometry.js`.
 
-### A geometry bug found and fixed this phase
+A stall this phase: the very first AI-vs-AI test run never reached
+victory in 5000 steps. A unit that failed its command roll can't advance
+toward the enemy (DESIGN.md section 8.1), but `planMovement` didn't know
+that — it kept proposing the same move, the engine kept correctly
+rejecting it, and since a rejected action never changes state, the AI
+proposed the identical move forever. Fixed by having the AI's own
+move-destination search respect `commandFailed` the same way the
+engine's `validateAction` does, so it holds position instead.
 
-`rectPolygon`'s local corners had width and depth on the wrong axes: for
-a unit facing east, "front" was computed facing north instead. It was
-invisible in Phase 2's own testing because every placed unit used facing
-`0` or `π`, and a rectangle mirrored through its own centre looks
-identical either way. It surfaced immediately once Phase 3 needed
-`getUnitFrontCentre` for fire and charge range — any unit at a non-axis
-facing had its range and arc checks computed from a point 90° off from
-where it should be. Fixed in `geometry.js`; re-verified the full engine
-test suite below afterward.
-
-### Testing note: scripting rapid UI interaction
+### Testing note: scripting rapid UI interaction (from Phase 3, still relevant)
 
 Driving many `END_PHASE` clicks in a tight loop with no yield between
 them lets React 18 batch every dispatch against the same stale `state`
 closure — only the last one actually took effect, no matter how many
 times the button was clicked. A real player clicking at human speed
 never hits this (each click already gets its own event loop turn); it
-only came up because this session's automated browser preview reports
-`document.hidden`, which also throttles `setTimeout` to about a second,
-making the obvious fix (await a short delay between clicks) look like a
-severe performance bug rather than a test-script issue. Awaiting a
-microtask (`await Promise.resolve()`) between clicks avoided both
-problems and let a full 8-turn game run via script in well under a
-second.
+only came up because this session's automated browser preview sometimes
+reports `document.hidden`, which also throttles `setTimeout` to about a
+second, making the obvious fix (await a short delay between clicks) look
+like a severe performance bug rather than a test-script issue. Awaiting a
+microtask (`await Promise.resolve()`) between clicks avoided both and let
+a full 8-turn game run via script in well under a second; the AI's own
+real `setTimeout`-based turn loop was instead verified by just waiting
+out its (very short, "fast AI") delay in real time.
 
 ### A deliberate departure from DESIGN.md section 11.2 (still true from Phase 1)
 
@@ -166,12 +174,24 @@ units (DESIGN.md's stated target) shows it getting expensive.
   10.2, point 6) isn't offered that choice; charges resolve straight into
   contact (or halt on failed defensive-fire morale) without it.
 - Movement is a single straight-line click-to-destination rather than a
-  dragged, multi-waypoint path (see "What Phase 3 added" above).
-- The accessibility-review skill wasn't available to invoke in this
-  session (returned "unknown skill"); checked manually instead against
+  dragged, multi-waypoint path (see "What Phase 3 added" in the collapsed
+  section above).
+- The accessibility-review skill wasn't available to invoke in the Phase
+  3 session (returned "unknown skill"); checked manually instead against
   CLAUDE.md's accessibility minimums — 44px touch targets, keyboard
   operability, and contrast spot-checked at roughly 5.6:1 and 6:1 for the
   toolbar and unit panel text, both above the 4.5:1 minimum.
+- The Marshal doesn't reposition artillery or leaders, and treats cavalry
+  the same as infantry for objective-seeking — all documented
+  simplifications in `marshal.js` rather than the fuller "formation
+  choice"/"cohesion" heuristics DESIGN.md section 12.2 describes.
+- No real lookahead/minimax for Marshal difficulty (see "What Phase 4
+  added" above).
+- PvC is the only networked-feeling mode so far, and it isn't networked
+  at all: both sides' state lives in the one browser tab, matching
+  DESIGN.md goal 5's "fully playable without a server" for PvC
+  specifically. AI vs AI (for, say, watching two difficulties play each
+  other) isn't exposed in the UI, only used for this phase's own testing.
 
 ### Suggested for Phase 3 (not built — ask first, per DESIGN.md section 16)
 
@@ -262,7 +282,7 @@ and a smoke test at the end of each phase:
 - [x] Phase 1: Geometry, terrain, renderer
 - [x] Phase 2: Units, formations, tools
 - [x] Phase 3: Engine rules and turn sequence
-- [ ] Phase 4: Computer opponent
+- [x] Phase 4: Computer opponent
 - [ ] Phase 5: Backend, accounts, PvP
 - [ ] Phase 6: Lobby, replay, polish
 - [ ] Phase 7: Documentation and deployment notes
