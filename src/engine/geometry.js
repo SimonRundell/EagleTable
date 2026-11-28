@@ -52,11 +52,13 @@ export function rectPolygon(centre, width, depth, facing) {
   const hd = depth / 2
   const cos = Math.cos(facing)
   const sin = Math.sin(facing)
+  // Local +x is "forward" (the facing direction), so depth runs along
+  // local x and width runs along local y, perpendicular to it.
   const local = [
-    { x: -hw, y: -hd },
-    { x: hw, y: -hd },
-    { x: hw, y: hd },
-    { x: -hw, y: hd },
+    { x: hd, y: -hw },
+    { x: hd, y: hw },
+    { x: -hd, y: hw },
+    { x: -hd, y: -hw },
   ]
   return local.map((p) => ({
     x: centre.x + p.x * cos - p.y * sin,

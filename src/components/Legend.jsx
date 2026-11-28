@@ -40,7 +40,7 @@ function TypeIcon({ shape }) {
 
 export default function Legend({ badges }) {
   return (
-    <div className="legend" role="complementary" aria-label="Map legend">
+    <aside className="legend" aria-label="Map legend">
       <section className="legend-section">
         <h3 className="legend-heading">Unit types</h3>
         {TYPE_ICONS.map((icon) => (
@@ -70,6 +70,6 @@ export default function Legend({ badges }) {
           </div>
         ))}
       </section>
-    </div>
+    </aside>
   )
 }

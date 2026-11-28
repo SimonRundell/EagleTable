@@ -44,3 +44,43 @@ export function hashStringToSeed(str) {
   }
   return h >>> 0
 }
+
+/**
+ * The engine's seeded-dice entry point (DESIGN.md section 4's
+ * `diceFor(seed, label)`). One action can need many independent-looking
+ * rolls (one per shooter in a group, a morale test, a command roll); all
+ * of them are deterministic from the single seed the caller supplied to
+ * `applyAction`, decorrelated by giving each roll its own `label` (e.g. a
+ * unit id, or a unit id plus "command").
+ *
+ * @param {string} seed - The seed passed into `applyAction`.
+ * @param {string} label - Distinguishes this roll from others sharing
+ *   the same seed.
+ * @returns {() => number} A PRNG function, see `mulberry32`.
+ */
+export function diceFor(seed, label) {
+  return mulberry32(hashStringToSeed(`${seed}:${label}`))
+}
+
+/**
+ * Rolls one six-sided die.
+ *
+ * @param {() => number} rng - A PRNG function, e.g. from `diceFor`.
+ * @returns {number} An integer from 1 to 6.
+ */
+export function rollD6(rng) {
+  return Math.floor(rng() * 6) + 1
+}
+
+/**
+ * Rolls several six-sided dice.
+ *
+ * @param {() => number} rng
+ * @param {number} count
+ * @returns {number[]}
+ */
+export function rollD6Multiple(rng, count) {
+  const rolls = []
+  for (let i = 0; i < count; i += 1) rolls.push(rollD6(rng))
+  return rolls
+}

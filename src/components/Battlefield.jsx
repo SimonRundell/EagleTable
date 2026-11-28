@@ -1,35 +1,35 @@
 /**
- * Hosts the canvas renderer, the HUD toolbar above it (grid, contours,
- * tool selection, range rings, visibility shading, legend) and the
- * selected-unit panel. Owns only the state a human actually reads (which
- * toggles are on, which unit is selected, in plain-object summary form);
- * the camera's position and zoom, and the authoritative unit data, live
- * entirely inside the Renderer instance so a pointer drag never triggers
- * a React re-render. See DESIGN.md section 11.2 and section 11.3.
+ * Hosts the canvas renderer and the HUD toolbar above it (grid, contours,
+ * tool selection, range rings, visibility shading, legend). Owns only
+ * the state a human actually reads (which toggles are on); the camera's
+ * position and zoom, and the authoritative unit data, live entirely
+ * inside the Renderer instance so a pointer drag never triggers a React
+ * re-render. See DESIGN.md section 11.2 and section 11.3.
+ *
+ * Game-action panels (the selected unit's card, the action bar, the fire
+ * panel) are the caller's concern: pass them as `children` and they're
+ * laid over the canvas. Selection and plain-click events are reported
+ * upward via `onSelectionChange`/`onCanvasClick` so the caller can drive
+ * engine actions off them; this component never calls the engine itself.
  *
  * @param {object} props
  * @param {object} props.scenarioMap - A scenario's `map` object to load.
  * @param {object[]} props.units - Unit instances to place on the table.
+ * @param {(summary: object | null) => void} [props.onSelectionChange]
+ * @param {(worldPoint: {x: number, y: number}, hitUnit: object | null) => void} [props.onCanvasClick]
+ * @param {import('react').MutableRefObject} [props.rendererRef] - If
+ *   given, the live Renderer instance is also assigned here, so the
+ *   caller can drive selection/camera (e.g. from an order-of-battle
+ *   list) without this component re-exposing every Renderer method.
+ * @param {import('react').ReactNode} [props.children]
  * @returns {JSX.Element}
  */
 import { useEffect, useRef, useState } from 'react'
 import { Renderer } from '../render/Renderer.js'
 import { BADGE_LEGEND } from '../render/unitLayer.js'
-import { getNationStyle } from '../engine/rules.js'
 import Legend from './Legend.jsx'
 
-const FORMATION_LABELS = {
-  line: 'Line',
-  column: 'Column',
-  square: 'Square',
-  skirmish: 'Skirmish',
-  march: 'March column',
-  limbered: 'Limbered',
-  unlimbered: 'Unlimbered',
-  default: 'Default',
-}
-
-export default function Battlefield({ scenarioMap, units }) {
+export default function Battlefield({ scenarioMap, units, onSelectionChange, onCanvasClick, rendererRef: externalRendererRef, children }) {
   const canvasRef = useRef(null)
   const rendererRef = useRef(null)
   const [gridVisible, setGridVisible] = useState(false)
@@ -40,10 +40,29 @@ export default function Battlefield({ scenarioMap, units }) {
   const [legendVisible, setLegendVisible] = useState(false)
   const [selectedUnit, setSelectedUnit] = useState(null)
 
+  // The mount effect below wires these into the renderer's long-lived
+  // listener callbacks exactly once. Routing through refs (updated every
+  // render) rather than closing over the props directly means those
+  // listeners always call the latest version, not whatever function
+  // identity existed on the render that happened to run the effect.
+  const onSelectionChangeRef = useRef(onSelectionChange)
+  const onCanvasClickRef = useRef(onCanvasClick)
+  useEffect(() => {
+    onSelectionChangeRef.current = onSelectionChange
+  }, [onSelectionChange])
+  useEffect(() => {
+    onCanvasClickRef.current = onCanvasClick
+  }, [onCanvasClick])
+
   useEffect(() => {
     const renderer = new Renderer(canvasRef.current)
     rendererRef.current = renderer
-    renderer.setSelectionListener(setSelectedUnit)
+    if (externalRendererRef) externalRendererRef.current = renderer
+    renderer.setSelectionListener((summary) => {
+      setSelectedUnit(summary)
+      onSelectionChangeRef.current?.(summary)
+    })
+    renderer.setCanvasClickListener((worldPoint, hitUnit) => onCanvasClickRef.current?.(worldPoint, hitUnit))
 
     const handleResize = () => renderer.resize()
     const resizeObserver = new ResizeObserver(handleResize)
@@ -87,6 +106,7 @@ export default function Battlefield({ scenarioMap, units }) {
       resizeObserver.disconnect()
       renderer.destroy()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -116,11 +136,6 @@ export default function Battlefield({ scenarioMap, units }) {
   useEffect(() => {
     rendererRef.current?.setShowVisibilityShading(visibilityShadingVisible)
   }, [visibilityShadingVisible])
-
-  const handleFormationChange = (formation) => {
-    if (!selectedUnit) return
-    rendererRef.current?.setUnitFormation(selectedUnit.id, formation)
-  }
 
   const toolHint = {
     select: 'Click a unit to select it.',
@@ -196,39 +211,7 @@ export default function Battlefield({ scenarioMap, units }) {
       <p className="battlefield-hint">{toolHint}</p>
       <div className="battlefield-stage">
         <canvas ref={canvasRef} className="battlefield-canvas" />
-        {selectedUnit && (
-          <aside className="unit-panel" aria-label="Selected unit">
-            <h2 className="unit-panel-name">{selectedUnit.name}</h2>
-            <p className="unit-panel-meta">
-              <span
-                className="unit-panel-swatch"
-                style={{ backgroundColor: getNationStyle(selectedUnit.nation).colour }}
-                aria-hidden="true"
-              />
-              {getNationStyle(selectedUnit.nation).name} &middot; {selectedUnit.type}
-            </p>
-            <p className="unit-panel-meta">
-              {selectedUnit.type === 'artillery'
-                ? `${selectedUnit.men} of ${selectedUnit.maxMen} guns`
-                : `${selectedUnit.men} of ${selectedUnit.maxMen} men`}
-            </p>
-            {selectedUnit.availableFormations.length > 1 && (
-              <div className="unit-panel-formations">
-                {selectedUnit.availableFormations.map((formation) => (
-                  <button
-                    key={formation}
-                    type="button"
-                    className={`toolbar-toggle${selectedUnit.formation === formation ? ' toolbar-toggle--active' : ''}`}
-                    aria-pressed={selectedUnit.formation === formation}
-                    onClick={() => handleFormationChange(formation)}
-                  >
-                    {FORMATION_LABELS[formation] ?? formation}
-                  </button>
-                ))}
-              </div>
-            )}
-          </aside>
-        )}
+        {children}
         {legendVisible && <Legend badges={BADGE_LEGEND} />}
       </div>
     </div>

@@ -69,6 +69,7 @@ export function instantiateUnit(force) {
     weapons: template.weapons,
     availableFormations: template.formations,
     move: template.move,
+    notes: template.notes,
   }
 }
 

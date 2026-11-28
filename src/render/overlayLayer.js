@@ -106,12 +106,13 @@ export function renderRangeRings(ctx, unit, camera) {
  */
 export function renderMeasurements(ctx, measurements, units, camera) {
   const scale = getScale()
+  const unitsById = new Map(units.map((u) => [u.id, u]))
   for (const m of measurements) {
     const distIn = Math.hypot(m.end.x - m.start.x, m.end.y - m.start.y)
     const distYd = distIn * scale.inchesToYards
     let colour = '#3a2f1c'
     let bandLabel = ''
-    const fromUnit = m.fromUnitId ? units.find((u) => u.id === m.fromUnitId) : null
+    const fromUnit = m.fromUnitId ? unitsById.get(m.fromUnitId) : null
     if (fromUnit?.weapons?.length) {
       const band = getRangeBand(fromUnit.weapons[0], distIn)
       bandLabel = band ? ` — ${band.name}` : ' — Out of range'

@@ -54,6 +54,7 @@ export class Renderer {
     this.spatialIndex = null
     this.selectedUnitId = null
     this.onSelectionChange = null
+    this.onCanvasClick = null
     this.tool = 'select'
     this.showRangeRings = false
     this.showVisibilityShading = false
@@ -175,8 +176,13 @@ export class Renderer {
         this.losFromUnitId = hit?.id ?? null
       }
     } else if (isClick) {
+      // Select first, call out second: a game-action handler reacting to
+      // this click (e.g. GamePage committing a move and wanting the
+      // mover to stay selected afterward) gets the final say over
+      // whatever plain selection this click would otherwise produce.
       const hit = hitTestUnits(world, this.units, getUnitFootprint, this.spatialIndex)
       this.setSelectedUnit(hit?.id ?? null)
+      this.onCanvasClick?.(world, hit ?? null)
     }
 
     this.activeDrag = null
@@ -246,6 +252,27 @@ export class Renderer {
   /** @param {(summary: object | null) => void} callback */
   setSelectionListener(callback) {
     this.onSelectionChange = callback
+  }
+
+  /**
+   * @param {(worldPoint: {x: number, y: number}, hitUnit: object | null) => void} callback
+   *   Fires on every plain click handled by the Select tool (not a drag,
+   *   not a pan), whether or not it landed on a unit. Lets the host page
+   *   drive game actions (picking a move destination, a charge or fire
+   *   target) off the same click the renderer already uses for
+   *   selection, without duplicating hit-testing in React.
+   */
+  setCanvasClickListener(callback) {
+    this.onCanvasClick = callback
+  }
+
+  /** Recentres the camera on a world point without changing zoom (for the order-of-battle list). */
+  centreOn(x, y) {
+    if (!this.camera) return
+    this.camera.centreX = x
+    this.camera.centreY = y
+    this.camera.clampCentre()
+    this.markDirty()
   }
 
   /** @param {string | null} unitId */
